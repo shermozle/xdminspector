@@ -23,14 +23,20 @@
   const header = document.createElement('header');
   const title = document.createElement('strong'); title.textContent = 'XDM inspector';
   const freeze = document.createElement('button'); freeze.textContent = 'Freeze';
+  freeze.setAttribute('aria-pressed', 'false');
+  freeze.setAttribute('aria-keyshortcuts', 'f');
+  freeze.title = 'Freeze or unfreeze details (F)';
+  const horizontal = document.createElement('button');
+  const vertical = document.createElement('button');
   const close = document.createElement('button'); close.textContent = 'Close';
   const status = document.createElement('p');
   const help = document.createElement('p');
-  help.textContent = 'Hover an outlined element. Cyan = JSON key/value; amber = other XDM attributes. Freeze holds the details. Escape or the bookmark again closes this.';
+  help.textContent = 'Hover an outlined element. Cyan = JSON key/value; amber = other XDM attributes. Press F or Freeze to hold the details. Arrow buttons move the panel to another corner. Escape or the bookmark again closes this.';
   const details = document.createElement('div');
-  header.append(title, freeze, close); panel.append(header, status, help, details);
+  header.append(title, freeze, horizontal, vertical, close); panel.append(header, status, help, details);
   shadow.append(style, canvas, panel); document.documentElement.append(host);
   let elements = [], selected = null, frozen = false, frame = 0, timer = 0, stopped = false;
+  let onRight = true, onTop = true;
   const roots = new Set();
   const attrs = el => Array.from(el.attributes || []).filter(a => /(^|-)xdm($|-)/i.test(a.name));
   const parent = el => el.parentElement || el.getRootNode()?.host || null;
@@ -95,7 +101,34 @@
     if (selected?.isConnected && !frozen) show(selected);
     schedule();
   }
-  function keyboard(event) { if (event.key === 'Escape') destroy(); }
+  function toggleFreeze() {
+    frozen = !frozen;
+    freeze.textContent = frozen ? 'Unfreeze' : 'Freeze';
+    freeze.setAttribute('aria-pressed', String(frozen));
+    status.textContent = elements.length + ' elements with XDM attributes' + (frozen ? ' · frozen' : '');
+    if (!frozen && selected?.isConnected) show(selected);
+  }
+  function positionPanel() {
+    panel.style.left = onRight ? 'auto' : '12px';
+    panel.style.right = onRight ? '12px' : 'auto';
+    panel.style.top = onTop ? '12px' : 'auto';
+    panel.style.bottom = onTop ? 'auto' : '12px';
+    horizontal.textContent = onRight ? '←' : '→';
+    vertical.textContent = onTop ? '↓' : '↑';
+    horizontal.title = onRight ? 'Move panel left' : 'Move panel right';
+    vertical.title = onTop ? 'Move panel down' : 'Move panel up';
+    horizontal.setAttribute('aria-label', horizontal.title);
+    vertical.setAttribute('aria-label', vertical.title);
+  }
+  function keyboard(event) {
+    if (event.key === 'Escape') { destroy(); return; }
+    if (event.key.toLowerCase() !== 'f' || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Let users type normally, including inside editors in open shadow roots.
+    if (event.composedPath().some(el => el instanceof Element &&
+      (el.matches('input, textarea, select, [role="textbox"]') || el.isContentEditable))) return;
+    event.preventDefault();
+    toggleFreeze();
+  }
   function destroy() {
     stopped = true; clearTimeout(timer); cancelAnimationFrame(frame); observer.disconnect();
     window.removeEventListener('pointermove', hover, true);
@@ -103,7 +136,10 @@
     window.removeEventListener('keydown', keyboard, true); host.remove(); delete window[key];
   }
   const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(scan, 200); });
-  freeze.onclick = () => { frozen = !frozen; freeze.textContent = frozen ? 'Unfreeze' : 'Freeze'; freeze.setAttribute('aria-pressed', String(frozen)); status.textContent = elements.length + ' elements with XDM attributes' + (frozen ? ' · frozen' : ''); };
+  freeze.onclick = toggleFreeze;
+  horizontal.onclick = () => { onRight = !onRight; positionPanel(); };
+  vertical.onclick = () => { onTop = !onTop; positionPanel(); };
+  positionPanel();
   close.onclick = destroy;
   window.addEventListener('pointermove', hover, true);
   window.addEventListener('scroll', schedule, true); window.addEventListener('resize', schedule);
