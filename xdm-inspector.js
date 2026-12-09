@@ -37,6 +37,13 @@
   shadow.append(style, canvas, panel); document.documentElement.append(host);
   let elements = [], selected = null, frozen = false, frame = 0, timer = 0, stopped = false;
   let onRight = true, onTop = true;
+  const positionKey = 'xdminspector.position.v1';
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(positionKey));
+    if (saved && typeof saved.onRight === 'boolean' && typeof saved.onTop === 'boolean') {
+      onRight = saved.onRight; onTop = saved.onTop;
+    }
+  } catch { /* Storage may be blocked or contain invalid data. Use the default corner. */ }
   const roots = new Set();
   const attrs = el => Array.from(el.attributes || []).filter(a => /(^|-)xdm($|-)/i.test(a.name));
   const parent = el => el.parentElement || el.getRootNode()?.host || null;
@@ -108,7 +115,7 @@
     status.textContent = elements.length + ' elements with XDM attributes' + (frozen ? ' · frozen' : '');
     if (!frozen && selected?.isConnected) show(selected);
   }
-  function positionPanel() {
+  function positionPanel(save = false) {
     panel.style.left = onRight ? 'auto' : '12px';
     panel.style.right = onRight ? '12px' : 'auto';
     panel.style.top = onTop ? '12px' : 'auto';
@@ -119,6 +126,10 @@
     vertical.title = onTop ? 'Move panel down' : 'Move panel up';
     horizontal.setAttribute('aria-label', horizontal.title);
     vertical.setAttribute('aria-label', vertical.title);
+    if (save) {
+      try { window.localStorage.setItem(positionKey, JSON.stringify({onRight, onTop})); }
+      catch { /* Moving the panel still works when storage is unavailable. */ }
+    }
   }
   function keyboard(event) {
     if (event.key === 'Escape') { destroy(); return; }
@@ -137,8 +148,8 @@
   }
   const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(scan, 200); });
   freeze.onclick = toggleFreeze;
-  horizontal.onclick = () => { onRight = !onRight; positionPanel(); };
-  vertical.onclick = () => { onTop = !onTop; positionPanel(); };
+  horizontal.onclick = () => { onRight = !onRight; positionPanel(true); };
+  vertical.onclick = () => { onTop = !onTop; positionPanel(true); };
   positionPanel();
   close.onclick = destroy;
   window.addEventListener('pointermove', hover, true);

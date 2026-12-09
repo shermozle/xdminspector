@@ -10,7 +10,7 @@ Open the page you want to inspect and click the bookmark. Cyan outlines identify
 
 If you already installed the bookmarklet, replace the saved bookmark with the updated version from the installer.
 
-The installer includes a local demo. The bookmarklet runs entirely within the current page, with no external libraries, network requests or saved data. It supports dynamic elements and open shadow roots; it does not inspect iframe documents or closed shadow roots. A site's security policy may prevent bookmarklet execution.
+The installer includes a local demo. The bookmarklet runs entirely within the current page, with no external libraries or network requests. Only the panel corner is saved in localStorage (`xdminspector.position.v1`), separately for each site origin, and restored when you reopen the inspector—even after a page reload. If storage is unavailable or the saved value is invalid, it opens in the top-right corner and the controls still work. It supports dynamic elements and open shadow roots; it does not inspect iframe documents or closed shadow roots. A site's security policy may prevent bookmarklet execution.
 
 ## Files
 
