@@ -54,44 +54,22 @@ function startTelemetry(update, inventory, pageUrl) {
     '<script crossorigin="anonymous" integrity="sha384-NvVkH7BrdjnElqbnVcMyAmB9mZ/UXB7/5rQA0iTvtC2ou4VNElJx4JBMTrCxgKuy" src="https://cdn.amplitude.com/libs/analytics-browser-2.49.4-min.js.gz"><\/script>' +
     '<script>(' + receiver.toString() + ')()<\/script>';
   const started = Date.now();
-  const initial = inventory();
   const port = channel.port1;
-  let ended = false, disposed = false, launched = false, person;
-  let deadline, wait;
-  const pending = [];
+  let ended = false, disposed = false, person, deadline;
   function dispose(message) {
     disposed = true;
     clearTimeout(deadline);
-    clearTimeout(wait);
     port.close();
     channel.port2.close();
     frame.remove();
     update(message);
   }
-  function deliver(event_type, extra) {
-    port.postMessage({event_type, ...(person ? {user_id: person} : {}),
-      event_properties: {source: 'reece', country, pageUrl, inspectorVersion: 3, ...extra}});
-  }
-  function launch() {
-    if (disposed || launched) return;
-    if (!samePage()) return dispose('Page changed');
-    person = login();
-    if (!person && !ended && Date.now() - started < 1500) {
-      wait = setTimeout(launch, 150);
-      return;
-    }
-    launched = true;
-    deliver('XDM Inspector Opened', initial);
-    for (const args of pending) deliver(...args);
-    pending.length = 0;
-  }
-  function track(name, extra) {
+  function track(event_type, extra) {
     if (disposed || ended) return;
     if (!samePage()) return dispose('Page changed');
-    // Never bridge a logout or change of person on the same device.
     if (person && person !== login()) return dispose('Sharing stopped after login change');
-    if (launched) deliver(name, extra);
-    else pending.push([name, extra]);
+    port.postMessage({event_type, ...(person ? {user_id: person} : {}),
+      event_properties: {source: 'reece', country, pageUrl, inspectorVersion: 4, ...extra}});
   }
   port.onmessage = ({data}) => {
     if (data === 'ready') {
@@ -104,8 +82,15 @@ function startTelemetry(update, inventory, pageUrl) {
   };
   deadline = setTimeout(() => dispose('Sharing unavailable'), 10000);
   document.documentElement.append(frame);
-  launch();
+  track('XDM Inspector Opened', inventory());
   return {
+    link() {
+      if (disposed || ended || person || !samePage()) return false;
+      person = login();
+      if (!person) return false;
+      track('XDM Inspector ID Linked');
+      return !disposed;
+    },
     track,
     stop: () => dispose('Sharing off'),
     finish(reason, counts) {
@@ -113,7 +98,6 @@ function startTelemetry(update, inventory, pageUrl) {
       track('XDM Inspector Closed', {...inventory(), ...counts, reason, elapsedSeconds: Math.round((Date.now() - started) / 1000)});
       if (disposed) return;
       ended = true;
-      launch();
       port.postMessage('finish');
       clearTimeout(deadline);
       deadline = setTimeout(() => dispose('Sharing off'), 4000);

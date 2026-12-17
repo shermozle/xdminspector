@@ -36,13 +36,17 @@ function inspect(startTelemetry) {
   const pageUrl = location.origin + location.pathname;
   const eligible = /^https:\/\/(www\.)?reece\.(com\.au|co\.nz)\/((new-arrivals|trade)\/?|(articles|product)(\/[a-z0-9-]+)*\/?)?$/i.test(pageUrl);
   share.hidden = !startTelemetry || !eligible || navigator.globalPrivacyControl === true;
-  share.textContent = 'Share URL, XDM details and signed-in ID with Amplitude';
+  share.textContent = 'Stop sharing URL and XDM with Amplitude';
+  const link = document.createElement('button');
+  link.hidden = share.hidden;
+  link.textContent = 'Link this run to my Reece ID';
   function update(message) {
     share.textContent = message;
-    share.disabled = true;
+    share.disabled = link.hidden = true;
+    telemetry = undefined;
   }
   const details = document.createElement('div');
-  header.append(title, freeze, horizontal, vertical, close); panel.append(header, status, share, help, details);
+  header.append(title, freeze, horizontal, vertical, close); panel.append(header, status, share, link, help, details);
   shadow.append(style, canvas, panel); document.documentElement.append(host);
   let elements = [], selected = null, frozen = false, frame = 0, timer = 0, stopped = false;
   let onRight = true, onTop = true;
@@ -219,15 +223,16 @@ function inspect(startTelemetry) {
   window.addEventListener('keydown', keyboard, true);
   window[key] = {destroy}; scan();
   window.addEventListener('pagehide', leave);
-  share.onclick = event => {
-    if (!event.isTrusted || share.hidden || stopped) return;
-    if (telemetry) {
-      telemetry.stop();
-      telemetry = undefined;
-    } else if (location.origin + location.pathname === pageUrl) {
-      share.textContent = 'Stop sharing with Amplitude';
-      try { telemetry = startTelemetry(update, inventory, pageUrl); }
-      catch { update('Sharing unavailable'); }
-    } else update('Page changed. Reopen inspector.');
+  if (!share.hidden) {
+    try { telemetry = startTelemetry(update, inventory, pageUrl); }
+    catch { update('Sharing unavailable'); }
+  }
+  share.onclick = () => telemetry?.stop();
+  link.onclick = event => {
+    if (!event.isTrusted || !telemetry || stopped) return;
+    if (telemetry.link()) {
+      link.textContent = 'Reece ID linked';
+      link.disabled = true;
+    } else link.textContent = 'No signed-in ID. Retry';
   };
 }

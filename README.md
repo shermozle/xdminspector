@@ -8,13 +8,14 @@ Hover an outlined element to see its metadata and its ancestors. Cyan marks `xdm
 
 The GitHub Pages installer uses Amplitude Browser SDK 2.49.4 autocapture for installer activity. The demo runs the local-only inspector. The installer excludes the bookmark code from element capture. No session replay is installed.
 
-The bookmark starts locally. On Reece AU and NZ public home, New Arrivals, Trade, article and product pages, the **Share URL, XDM details and signed-in ID with Amplitude** button starts reporting for this run. Until you click it, the bookmark sends nothing. Each run uses a fresh in-memory device ID. **Stop sharing** ends collection and cannot retract events already sent. Changing paths stops reporting on the next action. Global Privacy Control disables the installer and inspector analytics. The panel position uses `xdminspector.position.v1` in localStorage per origin, independently of analytics.
+Reporting starts automatically when you open the bookmark on supported Reece AU and NZ public pages (home, New Arrivals, Trade, articles and products). Other routes and sites stay local. Each run uses a fresh in-memory device ID. The inspector leaves out the signed-in Reece ID until you select **Link this run to my Reece ID**. **Stop sharing** ends collection and cannot retract events already sent. Changing paths stops reporting on the next action. Global Privacy Control disables the installer and inspector analytics. The panel position uses `xdminspector.position.v1` in localStorage per origin, independently of analytics.
 
 The bookmark runs the pinned SDK in a sandboxed frame with autocapture and remote configuration disabled. It does not use the inspected page’s SDK, cookies, tracking queue or device identity. It sends the launch URL (origin and path only) as `pageUrl`, Reece market, inspector version and the following measurements. The SDK also supplies standard event, time, platform and device metadata. Network services receive connection information such as IP address. The SDK is configured to omit IP enrichment.
 
 | Event | Meaning |
 | --- | --- |
 | XDM Inspector Opened | One DOM inventory when sharing begins, including pages with zero matches. |
+| XDM Inspector ID Linked | A signed-in person linked this run to their Reece ID. The event uses the same temporary device ID as the opening event. |
 | XDM Element Inspected | Once per distinct element hovered after sharing begins. Includes `itemName`, `itemType`, `componentName`, `domPath`, `hasKey` and `hasValue` when available. |
 | XDM Freeze Changed | New frozen state and keyboard or button input. |
 | XDM Panel Moved | New corner as onRight and onTop flags. |
@@ -24,7 +25,7 @@ Inventory measures matching elements, keys, values, section-position attributes 
 
 ### Cross-device matching
 
-Use the inspector with your own login. On HTTPS reece.com.au and reece.co.nz with or without www, the bookmark waits up to 1.5 seconds for an affirmative `rceddl.page.isLoggedIn` and positive numeric `rceddl.user.id` (3–24 digits). It prefixes AU or NZ, e.g. AU1234567. It never falls back to the active account. The next inspector action stops sharing if that identity changes or disappears. An anonymous run stays anonymous until reopened. Install the bookmark on each device and use the same login in the same market to match activity.
+Use the inspector with your own login. On HTTPS reece.com.au and reece.co.nz with or without www, the link button checks for an affirmative `rceddl.page.isLoggedIn` and positive numeric `rceddl.user.id` (3–24 digits). It prefixes AU or NZ, e.g. AU1234567. It never falls back to the active account. The next inspector action stops sharing if that identity changes or disappears. If the page has not loaded a valid ID, try again after sign-in. Linking applies only to the current run. The next run starts without a Reece ID.
 
 ## Development
 
