@@ -1,12 +1,11 @@
-// installer.js embeds this function only in bookmarks with sharing enabled.
-function startTelemetry(mode, update, inventory) {
-  if (!['usage', 'linked'].includes(mode) || navigator.globalPrivacyControl === true) return;
+function startTelemetry(update, inventory) {
+  if (navigator.globalPrivacyControl === true) return;
   const reece = location.protocol === 'https:' && /^(www\.)?reece\.(com\.au|co\.nz)$/.test(location.hostname);
   const country = reece ? (location.hostname.endsWith('.nz') ? 'NZ' : 'AU') : undefined;
   const source = reece ? 'reece' : /^(www\.)?actrol\.(com\.au|co\.nz)$/.test(location.hostname) ? 'actrol'
     : /^(www\.)?metalflex\.com\.au$/.test(location.hostname) ? 'metalflex' : 'other';
   function login() {
-    if (!reece || mode !== 'linked') return;
+    if (!reece) return;
     try {
       const layer = window.rceddl;
       if (!/^(true|yes|1)$/i.test(String(layer?.page?.isLoggedIn).trim())) return;
@@ -80,7 +79,7 @@ function startTelemetry(mode, update, inventory) {
   function launch() {
     if (disposed || launched) return;
     person = login();
-    if (mode === 'linked' && reece && !person && !ended && Date.now() - started < 1500) {
+    if (reece && !person && !ended && Date.now() - started < 1500) {
       wait = setTimeout(launch, 150);
       return;
     }

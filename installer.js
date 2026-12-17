@@ -1,18 +1,7 @@
 'use strict';
 const bookmark = document.querySelector('.bookmark');
-const code = document.querySelector('textarea');
-const choice = document.querySelector('fieldset');
-choice.onchange = () => {
-  const mode = choice.querySelector(':checked').value;
-  const source = inspect.toString().replace('/* insert telemetry */',
-    () => mode === 'offline' ? '/* insert telemetry */' : startTelemetry.toString());
-  const url = 'javascript:' + encodeURIComponent('(' + source + ")('" + mode + "');");
-  bookmark.href = url;
-  code.value = url;
-  document.querySelector('#install').hidden = false;
-};
-if (choice.querySelector(':checked')) choice.onchange();
-document.querySelector('#demo').onclick = () => inspect('offline');
+bookmark.href = 'javascript:' + encodeURIComponent('(' + inspect.toString() + ')(' + startTelemetry.toString() + ');');
+document.querySelector('#demo').onclick = () => inspect();
 document.querySelector('#add').onclick = () => {
   const card = document.createElement('div');
   card.className = 'card';

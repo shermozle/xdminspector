@@ -42,13 +42,11 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
   const until=async fn=>{for(let n=0;n<100;n++){if(fn())return;await new Promise(r=>setTimeout(r,60))}throw Error(JSON.stringify([requests.slice(-7),errors,events.map(e=>e.event_type),await page.locator('aside small').allTextContents()]))};
   await page.goto(site);
   await page.waitForFunction(()=>window.amplitude?.getDeviceId());
-  const bookmarks={};
-  for(const mode of ['offline','usage','linked']){
-    await page.check('[value="'+mode+'"]');
-    bookmarks[mode]=await page.locator('.bookmark').getAttribute('href');
-    assert.equal(await page.locator('textarea').inputValue(),bookmarks[mode]);
-  }
-  assert.equal(bookmarks.offline,readFileSync('xdm-inspector-bookmarklet.txt','utf8').trim());
+  assert.equal(await page.locator('input[type=radio],select').count(),0);
+  assert.equal(await page.locator('a[href^="javascript:"]').count(),1);
+  assert(await page.locator('.bookmark').isVisible());
+  const bookmark = await page.locator('.bookmark').getAttribute('href');
+  assert.equal(bookmark,readFileSync('xdm-inspector-bookmarklet.txt','utf8').trim());
   await page.click('#demo');
   await page.click('#add');
   await page.evaluate(()=>window.amplitude.flush().promise);
@@ -62,17 +60,12 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
     },{flag,id});
     events.length=requests.length=referrers.length=0;
   };
-  const run=async mode=>{
-    await page.evaluate(url=>{location.href=url},bookmarks[mode]);
+  const run=async ()=>{
+    await page.evaluate(url=>{location.href=url},bookmark);
     await page.locator('aside').waitFor({timeout:3000});
   };
   await go('www.reece.com.au');
-  await run('offline');
-  await page.keyboard.press('f');
-  await page.getByText('Unfreeze',{exact:true}).waitFor({timeout:1500});
-  await page.keyboard.press('Escape');
-  assert.deepEqual(requests,[]);
-  await run('linked');
+  await run();
   await until(()=>events.length);
   assert.equal(events[0].user_id,'AU1234567');
   assert.deepEqual(events[0].event_properties,{source:'reece',country:'AU',inspectorVersion:2,xdmElements:2,xdmKeys:1,xdmValues:1,invalidJson:1,sectionPositions:1});
@@ -88,15 +81,15 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
   assert(!/PRIVATE|7654321|\$remote/.test(JSON.stringify(events)));
   assert(!referrers.join('').includes('PRIVATE'));
   assert(await page.evaluate(()=>window.amplitude.unchanged && window.amplitudeGTM.unchanged));
-  for(const [host,mode,flag,id,expected] of [
-    ['reece.co.nz','linked','True','45678','NZ45678'],
-    ['reece.com.au','usage',true,1234567],
-    ['reece.com.au','linked','False',1234567],
-    ['reece.com.au','linked',true,'na'],
-    ['www.reece.com.au.example.org','linked',true,1234567]
+  for(const [host,flag,id,expected] of [
+    ['reece.co.nz','True','45678','NZ45678'],
+    ['actrol.com.au',true,1234567],
+    ['reece.com.au','False',1234567],
+    ['reece.com.au',true,'na'],
+    ['www.reece.com.au.example.org',true,1234567]
   ]){
     await go(host,flag,id);
-    await run(mode);
+    await run();
     await until(()=>events.length);
     assert.equal(events[0].user_id,expected);
     assert(!JSON.stringify(events).includes('PRIVATE'));
@@ -107,7 +100,7 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
     assert.equal(events.length,1);
   }
   await go('www.reece.com.au',true,null);
-  await run('linked');
+  await run();
   await page.evaluate(()=>window.rceddl.user.id=1234567);
   await until(()=>events.length);
   assert.equal(events[0].user_id,'AU1234567');
@@ -116,13 +109,13 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
   await page.getByText('Sharing stopped after login change').waitFor({timeout:2000});
   assert.equal(events.length,1);
   await go('reece.com.au');
-  await run('usage');
+  await run();
   await page.keyboard.press('Escape');
   await until(()=>events.length===2);
   assert.deepEqual(events.map(e=>e.event_type).sort(),['XDM Inspector Closed','XDM Inspector Opened']);
   await go('reece.com.au');
   await page.evaluate(()=>Object.defineProperty(navigator,'globalPrivacyControl',{value:true}));
-  await run('linked');
+  await run();
   await page.keyboard.press('Escape');
   assert.deepEqual(requests,[]);
   const blocked = await browser.newPage({serviceWorkers:'block'});
@@ -133,7 +126,7 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
     return route.abort();
   });
   await blocked.goto('https://www.reece.com.au/PRIVATE');
-  await blocked.evaluate(url=>{location.href=url},bookmarks.usage);
+  await blocked.evaluate(url=>{location.href=url},bookmark);
   await blocked.getByText('Sharing unavailable').waitFor({timeout:12000});
   await blocked.keyboard.press('f');
   await blocked.getByText('Unfreeze',{exact:true}).waitFor({timeout:1500});

@@ -1,6 +1,5 @@
-function inspect(mode) {
+function inspect(startTelemetry) {
   'use strict';
-  /* insert telemetry */
   const key = '__xdmInspector_v1';
   if (window[key]) { window[key].destroy('bookmark'); return; }
   const host = document.createElement('div');
@@ -198,10 +197,10 @@ function inspect(mode) {
   window[key] = {destroy}; scan();
   window.addEventListener('pagehide', leave);
   stop.onclick = () => { telemetry?.stop(); telemetry = undefined; };
-  if (mode !== 'offline') {
+  if (startTelemetry) {
     update('Connecting to Amplitude…');
     try {
-      telemetry = startTelemetry(mode, update, inventory);
+      telemetry = startTelemetry(update, inventory);
       if (!telemetry) update('Usage sharing off');
     } catch { update('Sharing unavailable'); }
   }
