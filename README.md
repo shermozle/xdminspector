@@ -1,6 +1,6 @@
 # XDM Inspector
 
-[Install or try the demo](https://shermozle.github.io/xdminspector/). Drag **XDM Inspector** to your bookmarks bar. Replace older bookmarks to get the current version.
+Open the local index.html to try this preview. Drag **XDM Inspector** to your bookmarks bar. Replace older bookmarks to get the current version.
 
 Hover an outlined element to see its metadata and its ancestors. Cyan marks `xdm-key` or `xdm-value`, amber marks other XDM attributes. **F** or **Freeze** holds the current selection. Arrow buttons move the panel. **Escape**, **Close** or running the bookmark again removes it. The inspector scans dynamic elements and open shadow roots. It skips frames and closed shadow roots.
 
@@ -8,19 +8,19 @@ Hover an outlined element to see its metadata and its ancestors. Cyan marks `xdm
 
 The GitHub Pages installer uses Amplitude Browser SDK 2.49.4 autocapture for installer activity. The demo runs the local-only inspector. The installer excludes the bookmark code from element capture. No session replay is installed.
 
-The single bookmark sends usage and XDM counts to Amplitude on each run with a fresh in-memory device identity. On signed-in Reece AU and NZ pages it also links activity across devices using the Reece user ID. The panel shows sharing status. **Stop sharing** ends collection for that run. It cannot retract events already sent. Global Privacy Control disables the installer and inspector analytics. The panel position uses `xdminspector.position.v1` in localStorage per origin, independently of analytics.
+The bookmark starts locally. On Reece AU and NZ public home, New Arrivals, Trade, article and product pages, the **Share URL, XDM details and signed-in ID with Amplitude** button starts reporting for this run. Until you click it, the bookmark sends nothing. Each run uses a fresh in-memory device ID. **Stop sharing** ends collection and cannot retract events already sent. Changing paths stops reporting on the next action. Global Privacy Control disables the installer and inspector analytics. The panel position uses `xdminspector.position.v1` in localStorage per origin, independently of analytics.
 
-The bookmark runs the pinned SDK in a sandboxed frame with autocapture and remote configuration disabled. It does not use the inspected page’s SDK, cookies, tracking queue or device identity. It sends a site category (Reece, Actrol, Metalflex or other), Reece market if applicable, inspector version and the following measurements. The SDK also supplies standard event, time, platform and device metadata. Network services receive connection information such as IP address. The SDK is configured to omit IP enrichment.
+The bookmark runs the pinned SDK in a sandboxed frame with autocapture and remote configuration disabled. It does not use the inspected page’s SDK, cookies, tracking queue or device identity. It sends the launch URL (origin and path only) as `pageUrl`, Reece market, inspector version and the following measurements. The SDK also supplies standard event, time, platform and device metadata. Network services receive connection information such as IP address. The SDK is configured to omit IP enrichment.
 
 | Event | Meaning |
 | --- | --- |
-| XDM Inspector Opened | One initial DOM inventory, including pages with zero matches. |
-| XDM Element Inspected | First distinct XDM hover per run, with hasKey and hasValue flags. |
+| XDM Inspector Opened | One DOM inventory when sharing begins, including pages with zero matches. |
+| XDM Element Inspected | Once per distinct element hovered after sharing begins. Includes `itemName`, `itemType`, `componentName`, `domPath`, `hasKey` and `hasValue` when available. |
 | XDM Freeze Changed | New frozen state and keyboard or button input. |
 | XDM Panel Moved | New corner as onRight and onTop flags. |
 | XDM Inspector Closed | Latest scanned inventory, distinct inspected elements, freeze and move counts, elapsed seconds and reason. |
 
-Inventory measures matching elements, keys, values, section-position attributes and key/value attributes that fail JSON parsing. Elements can carry several attributes, so these counts overlap. The scan includes offscreen elements. No raw XDM values, page URLs, titles, search terms, names, emails, account numbers or authentication cookies are included in inspector events. Site policies, ad blockers, navigation or closing a tab can interrupt delivery. Inspection still works if the SDK cannot load.
+Inventory measures matching elements, keys, values, section-position attributes and key/value attributes that fail JSON parsing. Elements can carry several attributes, so these counts overlap. The scan includes offscreen elements. Item names use the first accepted XDM title, name, link label, button text, section title or component name. The component comes from the nearest XDM key. DOM paths use tags and sibling positions with `::shadow` for open shadow boundaries. The bookmark omits query strings, fragments, raw JSON, DOM text, HTML IDs, class names, email fields, account fields and cookies. Site policies, ad blockers, navigation or closing a tab can interrupt delivery. Inspection still works if the SDK cannot load.
 
 ### Cross-device matching
 

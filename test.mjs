@@ -44,7 +44,7 @@ test('Static installation link works even if the installer scripts are blocked',
   await page.goto(site);
   await dragBookmark(page);
 });
-const html = '<!doctype html><title>PRIVATE</title><div xdm-key="{}" xdm-section-pos="2"><button xdm-value="PRIVATE">test element</button></div>';
+const html = '<!doctype html><title>PRIVATE</title><div xdm-key=\'{"componentName":"Carousel"}\'  xdm-section-pos="2"><button xdm-value=\'{"type":"card","title":"Tapware","extra":"PRIVATE"}\' >test element</button></div>';
 test('Installer and isolated bookmarklets with intercepted Browser SDK uploads', {timeout: 60000}, async t=>{
   const browser = await chromium.launch({channel:'chrome'});
   t.after(()=>browser.close());
@@ -58,7 +58,7 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
       const name=req.url().slice(site.length)||'index.html';
       if (['index.html','installer.js','telemetry.js','xdm-inspector.js'].includes(name)) return route.fulfill({path:name});
     }
-    if(req.isNavigationRequest() && url.pathname==='/PRIVATE')return route.fulfill({contentType:'text/html',body:html});
+    if(req.isNavigationRequest() && ['/new-arrivals','/product/taps','/articles/taps','/max/PRIVATE'].includes(url.pathname))return route.fulfill({contentType:'text/html',body:html});
     requests.push(url.hostname+url.pathname);
     if(url.hostname.endsWith('amplitude.com'))referrers.push(req.headers().referer||'');
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,GET,OPTIONS'};
@@ -86,41 +86,58 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
   await page.evaluate(()=>window.amplitude.flush().promise);
   await until(()=>events.some(e=>e.event_type.includes('Page Viewed')) && events.some(e=>e.event_type.includes('Element Clicked')));
   assert(!JSON.stringify(events).includes('javascript:'));
-  const go=async(host,flag=true,id=1234567)=>{
-    await page.goto('https://'+host+'/PRIVATE?q=PRIVATE');
+  const go=async(host,flag=true,id=1234567,path="/new-arrivals")=>{
+    await page.goto('https://'+host+path+'?q=PRIVATE#PRIVATE');
     await page.evaluate(({flag,id})=>{
       window.amplitude=window.amplitudeGTM={unchanged:true};
       window.rceddl={page:{isLoggedIn:flag},user:{id,email:'PRIVATE',activeAccount:'7654321',firstName:'PRIVATE'}};
     },{flag,id});
     events.length=requests.length=referrers.length=0;
   };
-  const run=async ()=>{
+  const run=async (share=true)=>{
     await page.evaluate(url=>{location.href=url},bookmark);
     await page.locator('aside').waitFor({timeout:3000});
+    assert.deepEqual(requests,[]);
+    const button=page.getByRole('button',{name:/^Share URL/});
+    if(share)await button.click({timeout:2000});
+    else assert.equal(await button.count(),0);
   };
   await go('www.reece.com.au');
   await run();
   await until(()=>events.length);
   assert.equal(events[0].user_id,'AU1234567');
-  assert.deepEqual(events[0].event_properties,{source:'reece',country:'AU',inspectorVersion:2,xdmElements:2,xdmKeys:1,xdmValues:1,invalidJson:1,sectionPositions:1});
+  assert.deepEqual(events[0].event_properties,{source:'reece',country:'AU',pageUrl:'https://www.reece.com.au/new-arrivals',inspectorVersion:3,xdmElements:2,xdmKeys:1,xdmValues:1,invalidJson:0,sectionPositions:1});
   await page.hover('button[xdm-value]');
+  await page.hover('div[xdm-key]',{position:{x:350,y:8}});
+  await page.hover('button[xdm-value]');
+  await until(()=>events.filter(e=>e.event_type==='XDM Element Inspected').length===2);
+  const item=events.find(e=>e.event_properties.itemName==='Tapware');
+  assert.equal(item.event_properties.componentName,'Carousel');
+  assert.equal(item.event_properties.itemType,'card');
+  assert.equal(item.event_properties.domPath,'html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1)');
+  assert(events.every(e=>e.user_id==='AU1234567'&&e.event_properties.pageUrl==='https://www.reece.com.au/new-arrivals'));
   await page.keyboard.press('f');
   await page.getByRole('button',{name:'Move panel left'}).click();
   await page.evaluate(()=>document.body.appendChild(document.createElement('p')).setAttribute('xdm-key','{}'));
   await page.getByText(/3 elements with XDM/).waitFor({timeout:2000});
   await page.keyboard.press('Escape');
   await until(()=>events.some(e=>e.event_type.endsWith('Closed')));
-  assert.deepEqual(events.map(e=>e.event_type).sort(),['XDM Element Inspected','XDM Freeze Changed','XDM Inspector Closed','XDM Inspector Opened','XDM Panel Moved']);
+  assert.deepEqual(events.map(e=>e.event_type).sort(),['XDM Element Inspected','XDM Element Inspected','XDM Freeze Changed','XDM Inspector Closed','XDM Inspector Opened','XDM Panel Moved']);
   assert.equal(events.find(e=>e.event_type.endsWith('Closed')).event_properties.xdmElements,3);
   assert(!/PRIVATE|7654321|\$remote/.test(JSON.stringify(events)));
   assert(!referrers.join('').includes('PRIVATE'));
   assert(await page.evaluate(()=>window.amplitude.unchanged && window.amplitudeGTM.unchanged));
+  for(const [host,path] of [['actrol.com.au'],['www.reece.com.au.example.org'],['reece.com.au','/max/PRIVATE']]){
+    await go(host,true,1234567,path);
+    await run(false);
+    await page.hover('button[xdm-value]');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(requests,[]);
+  }
   for(const [host,flag,id,expected] of [
     ['reece.co.nz','True','45678','NZ45678'],
-    ['actrol.com.au',true,1234567],
     ['reece.com.au','False',1234567],
     ['reece.com.au',true,'na'],
-    ['www.reece.com.au.example.org',true,1234567]
   ]){
     await go(host,flag,id);
     await run();
@@ -133,7 +150,15 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
     assert.equal(await page.locator('iframe').count(),0);
     assert.equal(events.length,1);
   }
-  await go('www.reece.com.au',true,null);
+  await go('www.reece.com.au',true,1234567,'/product/taps');
+  await run();
+  await until(()=>events.length);
+  assert.equal(events[0].event_properties.pageUrl,'https://www.reece.com.au/product/taps');
+  await page.evaluate(()=>history.pushState({},'', '/max/PRIVATE'));
+  await page.keyboard.press('f');
+  await page.getByText('Page changed',{exact:true}).waitFor({timeout:2000});
+  assert.equal(events.length,1);
+  await go('www.reece.com.au',true,null,'/articles/taps');
   await run();
   await page.evaluate(()=>window.rceddl.user.id=1234567);
   await until(()=>events.length);
@@ -149,18 +174,19 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
   assert.deepEqual(events.map(e=>e.event_type).sort(),['XDM Inspector Closed','XDM Inspector Opened']);
   await go('reece.com.au');
   await page.evaluate(()=>Object.defineProperty(navigator,'globalPrivacyControl',{value:true}));
-  await run();
+  await run(false);
   await page.keyboard.press('Escape');
   assert.deepEqual(requests,[]);
   const blocked = await browser.newPage({serviceWorkers:'block'});
   const attempts = [];
   await blocked.route('**/*',route=>{
-    if(route.request().url()==='https://www.reece.com.au/PRIVATE')return route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':"frame-src 'none'; child-src 'none'; connect-src 'none'; script-src 'unsafe-inline'"},body:html});
+    if(route.request().url()==='https://www.reece.com.au/new-arrivals')return route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':"frame-src 'none'; child-src 'none'; connect-src 'none'; script-src 'unsafe-inline'"},body:html});
     attempts.push(new URL(route.request().url()).hostname);
     return route.abort();
   });
-  await blocked.goto('https://www.reece.com.au/PRIVATE');
+  await blocked.goto('https://www.reece.com.au/new-arrivals');
   await blocked.evaluate(url=>{location.href=url},bookmark);
+  await blocked.getByRole('button',{name:/^Share URL/}).click();
   await blocked.getByText('Sharing unavailable').waitFor({timeout:12000});
   await blocked.keyboard.press('f');
   await blocked.getByText('Unfreeze',{exact:true}).waitFor({timeout:1500});

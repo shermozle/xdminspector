@@ -1,11 +1,7 @@
-function startTelemetry(update, inventory) {
-  if (navigator.globalPrivacyControl === true) return;
-  const reece = location.protocol === 'https:' && /^(www\.)?reece\.(com\.au|co\.nz)$/.test(location.hostname);
-  const country = reece ? (location.hostname.endsWith('.nz') ? 'NZ' : 'AU') : undefined;
-  const source = reece ? 'reece' : /^(www\.)?actrol\.(com\.au|co\.nz)$/.test(location.hostname) ? 'actrol'
-    : /^(www\.)?metalflex\.com\.au$/.test(location.hostname) ? 'metalflex' : 'other';
+function startTelemetry(update, inventory, pageUrl) {
+  const country = location.hostname.endsWith('.nz') ? 'NZ' : 'AU';
+  const samePage = () => location.origin + location.pathname === pageUrl;
   function login() {
-    if (!reece) return;
     try {
       const layer = window.rceddl;
       if (!/^(true|yes|1)$/i.test(String(layer?.page?.isLoggedIn).trim())) return;
@@ -60,7 +56,7 @@ function startTelemetry(update, inventory) {
   const started = Date.now();
   const initial = inventory();
   const port = channel.port1;
-  let ended = false, disposed = false, ready = false, launched = false, person;
+  let ended = false, disposed = false, launched = false, person;
   let deadline, wait;
   const pending = [];
   function dispose(message) {
@@ -74,12 +70,13 @@ function startTelemetry(update, inventory) {
   }
   function deliver(event_type, extra) {
     port.postMessage({event_type, ...(person ? {user_id: person} : {}),
-      event_properties: {source, country, inspectorVersion: 2, ...extra}});
+      event_properties: {source: 'reece', country, pageUrl, inspectorVersion: 3, ...extra}});
   }
   function launch() {
     if (disposed || launched) return;
+    if (!samePage()) return dispose('Page changed');
     person = login();
-    if (reece && !person && !ended && Date.now() - started < 1500) {
+    if (!person && !ended && Date.now() - started < 1500) {
       wait = setTimeout(launch, 150);
       return;
     }
@@ -87,10 +84,10 @@ function startTelemetry(update, inventory) {
     deliver('XDM Inspector Opened', initial);
     for (const args of pending) deliver(...args);
     pending.length = 0;
-    if (ready) update(person ? 'Sharing usage and your Reece ID' : 'Sharing usage only');
   }
   function track(name, extra) {
     if (disposed || ended) return;
+    if (!samePage()) return dispose('Page changed');
     // Never bridge a logout or change of person on the same device.
     if (person && person !== login()) return dispose('Sharing stopped after login change');
     if (launched) deliver(name, extra);
@@ -98,9 +95,7 @@ function startTelemetry(update, inventory) {
   }
   port.onmessage = ({data}) => {
     if (data === 'ready') {
-      ready = true;
       if (!ended) clearTimeout(deadline);
-      if (launched) update(person ? 'Sharing usage and your Reece ID' : 'Sharing usage only');
     } else dispose(data === 'failed' ? 'Sharing unavailable' : 'Sharing off');
   };
   frame.onload = () => {

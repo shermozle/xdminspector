@@ -32,16 +32,17 @@ function inspect(startTelemetry) {
   const status = document.createElement('p');
   const help = document.createElement('p');
   help.textContent = 'Hover an outlined element. Cyan = JSON key/value; amber = other XDM attributes. Press F or Freeze to hold the details. Arrow buttons move the panel to another corner. Escape or the bookmark again closes this.';
-  const sharing = document.createElement('small');
-  const stop = document.createElement('button');
-  stop.textContent = 'Stop sharing';
+  const share = document.createElement('button');
+  const pageUrl = location.origin + location.pathname;
+  const eligible = /^https:\/\/(www\.)?reece\.(com\.au|co\.nz)\/((new-arrivals|trade)\/?|(articles|product)(\/[a-z0-9-]+)*\/?)?$/i.test(pageUrl);
+  share.hidden = !startTelemetry || !eligible || navigator.globalPrivacyControl === true;
+  share.textContent = 'Share URL, XDM details and signed-in ID with Amplitude';
   function update(message) {
-    sharing.textContent = message + ' ';
-    stop.hidden = !message.startsWith('Sharing usage') && !message.startsWith('Connecting');
+    share.textContent = message;
+    share.disabled = true;
   }
-  update('Usage sharing off');
   const details = document.createElement('div');
-  header.append(title, freeze, horizontal, vertical, close); panel.append(header, status, sharing, stop, help, details);
+  header.append(title, freeze, horizontal, vertical, close); panel.append(header, status, share, help, details);
   shadow.append(style, canvas, panel); document.documentElement.append(host);
   let elements = [], selected = null, frozen = false, frame = 0, timer = 0, stopped = false;
   let onRight = true, onTop = true;
@@ -108,17 +109,39 @@ function inspect(startTelemetry) {
     }
     return stats;
   }
+  function item(el) {
+    function read(node, key) {
+      try { return JSON.parse(node?.getAttribute('xdm-' + key)) || {}; }
+      catch { return {}; }
+    }
+    const value = read(el, 'value'), path = [];
+    let component;
+    for (let node = el; node; node = parent(node)) {
+      if (!component && node.hasAttribute('xdm-key')) component = read(node, 'key');
+      let index = 1;
+      for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling)
+        if (prev.localName === node.localName) index++;
+      path.unshift(node.localName + ':nth-of-type(' + index + ')');
+      if (!node.parentElement && node.getRootNode().host) path.unshift('::shadow');
+    }
+    const label = s => typeof s === 'string' && /^[\p{L}\p{N} &.,()'’-]{1,96}$/u.test(s) && !/\d{5}/.test(s) ? s : undefined;
+    return {
+      hasKey: el.hasAttribute('xdm-key'), hasValue: el.hasAttribute('xdm-value'),
+      itemType: label(value.type) || label(value.eventName) || el.localName,
+      itemName: [value.title,value.name,value.linkLabel,value.buttonText,value.sectionTitle,component?.componentName].map(label).find(Boolean),
+      componentName: label(component?.componentName), domPath: path.join(' > ')
+    };
+  }
   function hover(event) {
     if (frozen || event.composedPath().includes(host)) return;
     let el = event.composedPath().find(e => e instanceof Element);
     while (el && !attrs(el).length) el = parent(el);
     if (el && el !== selected) {
       show(el);
-      if (telemetry && !seen.has(el)) {
+      if (telemetry && event.isTrusted && !seen.has(el)) {
         seen.add(el);
-        if (++inspected === 1) telemetry.track('XDM Element Inspected', {
-          hasKey: el.hasAttribute('xdm-key'), hasValue: el.hasAttribute('xdm-value')
-        });
+        inspected++;
+        telemetry.track('XDM Element Inspected', item(el));
       }
     }
   }
@@ -196,12 +219,15 @@ function inspect(startTelemetry) {
   window.addEventListener('keydown', keyboard, true);
   window[key] = {destroy}; scan();
   window.addEventListener('pagehide', leave);
-  stop.onclick = () => { telemetry?.stop(); telemetry = undefined; };
-  if (startTelemetry) {
-    update('Connecting to Amplitude…');
-    try {
-      telemetry = startTelemetry(update, inventory);
-      if (!telemetry) update('Usage sharing off');
-    } catch { update('Sharing unavailable'); }
-  }
+  share.onclick = event => {
+    if (!event.isTrusted || share.hidden || stopped) return;
+    if (telemetry) {
+      telemetry.stop();
+      telemetry = undefined;
+    } else if (location.origin + location.pathname === pageUrl) {
+      share.textContent = 'Stop sharing with Amplitude';
+      try { telemetry = startTelemetry(update, inventory, pageUrl); }
+      catch { update('Sharing unavailable'); }
+    } else update('Page changed. Reopen inspector.');
+  };
 }
