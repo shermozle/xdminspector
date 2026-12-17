@@ -35,6 +35,27 @@ async function dragBookmark(page) {
   assert(payload===expected,'Drag must preserve the exact bookmark');
   return payload;
 }
+test('Tutorial plays at viewport size and closes on desktop and mobile',async t=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.goto(new URL('index.html',import.meta.url).href);
+  const preview=page.getByRole('link',{name:/How to save the bookmarklet/});
+  const modal=page.getByRole('dialog');
+  for(const [width,height] of [[1280,800],[375,812]]){
+    await page.setViewportSize({width,height});
+    assert(await page.locator('.preview img').evaluate(img=>img.naturalWidth>0));
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await preview.click();
+    await page.waitForFunction(()=>document.querySelector('video').currentTime>0,null,{timeout:4500});
+    const rect=await modal.boundingBox();
+    assert(rect.x>=0 && rect.y>=0 && rect.x+rect.width<=width+1 && rect.y+rect.height<=height+1);
+    assert(rect.width>width*0.9 || rect.height>height*0.9);
+    if(width>500)await page.keyboard.press('Escape');
+    else await modal.getByRole('button',{name:'Close'}).click();
+    await page.waitForFunction(()=>document.activeElement.matches('.tutorial')&&document.querySelector('video').paused&&document.querySelector('video').currentTime===0,null,{timeout:2000});
+  }
+});
 test('Static installation link works even if the installer scripts are blocked',async t=>{
   const browser=await chromium.launch({channel:'chrome'});
   t.after(()=>browser.close());
@@ -56,7 +77,7 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
     const req=route.request(),url=new URL(req.url());
     if (req.url().startsWith(site)) {
       const name=req.url().slice(site.length)||'index.html';
-      if (['index.html','installer.js','telemetry.js','xdm-inspector.js'].includes(name)) return route.fulfill({path:name});
+      if (['index.html','installer.js','telemetry.js','xdm-inspector.js','save-bookmarklet.jpg','save-bookmarklet.mp4'].includes(name)) return route.fulfill({path:name});
     }
     if(req.isNavigationRequest() && ['/new-arrivals','/product/taps','/articles/taps','/max/PRIVATE'].includes(url.pathname))return route.fulfill({contentType:'text/html',body:html});
     requests.push(url.hostname+url.pathname);

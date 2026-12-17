@@ -1,6 +1,6 @@
 # XDM Inspector
 
-Open the local index.html to try this preview. Drag **XDM Inspector** to your bookmarks bar. Replace older bookmarks to get the current version.
+[Open the installer](https://shermozle.github.io/xdminspector/). Select **How to save the bookmarklet** for a five-second video. Click **Close** or press **Escape** to return. Drag **XDM Inspector** to your bookmarks bar. Replace older bookmarks to get the current version.
 
 Hover an outlined element to see its metadata and its ancestors. Cyan marks `xdm-key` or `xdm-value`, amber marks other XDM attributes. **F** or **Freeze** holds the current selection. Arrow buttons move the panel. **Escape**, **Close** or running the bookmark again removes it. The inspector scans dynamic elements and open shadow roots. It skips frames and closed shadow roots.
 
