@@ -1,7 +1,8 @@
-(() => {
+function inspect(mode) {
   'use strict';
+  /* insert telemetry */
   const key = '__xdmInspector_v1';
-  if (window[key]) { window[key].destroy(); return; }
+  if (window[key]) { window[key].destroy('bookmark'); return; }
   const host = document.createElement('div');
   host.id = 'xdminspector';
   host.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;';
@@ -32,8 +33,16 @@
   const status = document.createElement('p');
   const help = document.createElement('p');
   help.textContent = 'Hover an outlined element. Cyan = JSON key/value; amber = other XDM attributes. Press F or Freeze to hold the details. Arrow buttons move the panel to another corner. Escape or the bookmark again closes this.';
+  const sharing = document.createElement('small');
+  const stop = document.createElement('button');
+  stop.textContent = 'Stop sharing';
+  function update(message) {
+    sharing.textContent = message + ' ';
+    stop.hidden = !message.startsWith('Sharing usage') && !message.startsWith('Connecting');
+  }
+  update('Usage sharing off');
   const details = document.createElement('div');
-  header.append(title, freeze, horizontal, vertical, close); panel.append(header, status, help, details);
+  header.append(title, freeze, horizontal, vertical, close); panel.append(header, status, sharing, stop, help, details);
   shadow.append(style, canvas, panel); document.documentElement.append(host);
   let elements = [], selected = null, frozen = false, frame = 0, timer = 0, stopped = false;
   let onRight = true, onTop = true;
@@ -85,11 +94,34 @@
     }
     schedule();
   }
+  let telemetry, inspected = 0, moves = 0, freezes = 0;
+  const seen = new WeakSet();
+  function inventory() {
+    const stats = {xdmElements: elements.length, xdmKeys: 0, xdmValues: 0, invalidJson: 0, sectionPositions: 0};
+    for (const el of elements) {
+      if (el.hasAttribute('xdm-section-pos')) stats.sectionPositions++;
+      for (const name of ['xdm-key','xdm-value']) {
+        if (!el.hasAttribute(name)) continue;
+        if (name === 'xdm-key') stats.xdmKeys++;
+        else stats.xdmValues++;
+        try { JSON.parse(el.getAttribute(name)); } catch { stats.invalidJson++; }
+      }
+    }
+    return stats;
+  }
   function hover(event) {
     if (frozen || event.composedPath().includes(host)) return;
     let el = event.composedPath().find(e => e instanceof Element);
     while (el && !attrs(el).length) el = parent(el);
-    if (el && el !== selected) show(el);
+    if (el && el !== selected) {
+      show(el);
+      if (telemetry && !seen.has(el)) {
+        seen.add(el);
+        if (++inspected === 1) telemetry.track('XDM Element Inspected', {
+          hasKey: el.hasAttribute('xdm-key'), hasValue: el.hasAttribute('xdm-value')
+        });
+      }
+    }
   }
   function scan() {
     if (stopped) return;
@@ -108,7 +140,9 @@
     if (selected?.isConnected && !frozen) show(selected);
     schedule();
   }
-  function toggleFreeze() {
+  function toggleFreeze(method) {
+    if (!frozen) freezes++;
+    telemetry?.track('XDM Freeze Changed', {method, frozen: !frozen});
     frozen = !frozen;
     freeze.textContent = frozen ? 'Unfreeze' : 'Freeze';
     freeze.setAttribute('aria-pressed', String(frozen));
@@ -127,33 +161,48 @@
     horizontal.setAttribute('aria-label', horizontal.title);
     vertical.setAttribute('aria-label', vertical.title);
     if (save) {
+      moves++;
+      telemetry?.track('XDM Panel Moved', {onRight, onTop});
       try { window.localStorage.setItem(positionKey, JSON.stringify({onRight, onTop})); }
       catch { /* Moving the panel still works when storage is unavailable. */ }
     }
   }
   function keyboard(event) {
-    if (event.key === 'Escape') { destroy(); return; }
+    if (event.key === 'Escape') { destroy('escape'); return; }
     if (event.key.toLowerCase() !== 'f' || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     // Let users type normally, including inside editors in open shadow roots.
     if (event.composedPath().some(el => el instanceof Element &&
       (el.matches('input, textarea, select, [role="textbox"]') || el.isContentEditable))) return;
     event.preventDefault();
-    toggleFreeze();
+    toggleFreeze('keyboard');
   }
-  function destroy() {
+  function leave() { destroy('pagehide'); }
+  function destroy(reason = 'close') {
+    if (stopped) return;
+    window.removeEventListener('pagehide', leave);
+    telemetry?.finish(reason, {inspected, moves, freezes});
     stopped = true; clearTimeout(timer); cancelAnimationFrame(frame); observer.disconnect();
     window.removeEventListener('pointermove', hover, true);
     window.removeEventListener('scroll', schedule, true); window.removeEventListener('resize', schedule);
     window.removeEventListener('keydown', keyboard, true); host.remove(); delete window[key];
   }
   const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(scan, 200); });
-  freeze.onclick = toggleFreeze;
+  freeze.onclick = () => toggleFreeze('button');
   horizontal.onclick = () => { onRight = !onRight; positionPanel(true); };
   vertical.onclick = () => { onTop = !onTop; positionPanel(true); };
   positionPanel();
-  close.onclick = destroy;
+  close.onclick = () => destroy();
   window.addEventListener('pointermove', hover, true);
   window.addEventListener('scroll', schedule, true); window.addEventListener('resize', schedule);
   window.addEventListener('keydown', keyboard, true);
   window[key] = {destroy}; scan();
-})();
+  window.addEventListener('pagehide', leave);
+  stop.onclick = () => { telemetry?.stop(); telemetry = undefined; };
+  if (mode !== 'offline') {
+    update('Connecting to Amplitude…');
+    try {
+      telemetry = startTelemetry(mode, update, inventory);
+      if (!telemetry) update('Usage sharing off');
+    } catch { update('Sharing unavailable'); }
+  }
+}

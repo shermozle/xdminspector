@@ -1,21 +1,44 @@
-# xdminspector
+# XDM Inspector
 
-A standalone bookmarklet that highlights HTML elements carrying XDM attributes and exposes their metadata on hover.
+[Install or try the demo](https://shermozle.github.io/xdminspector/). Choose a mode and drag **XDM Inspector** to your bookmarks bar. Existing bookmarks keep their original code until you replace them. The raw [bookmark URL](xdm-inspector-bookmarklet.txt) is always local-only.
 
-## Install
+Hover an outlined element to see its metadata and its ancestors. Cyan marks `xdm-key` or `xdm-value`, amber marks other XDM attributes. **F** or **Freeze** holds the current selection. Arrow buttons move the panel. **Escape**, **Close** or running the bookmark again removes it. The inspector scans dynamic elements and open shadow roots. It skips frames and closed shadow roots.
 
-Visit https://shermozle.github.io/xdminspector/ and drag **XDM Inspector** to your bookmarks bar. Alternatively, copy the complete contents of `xdm-inspector-bookmarklet.txt` into a bookmark URL.
+## What leaves the browser
 
-Open the page you want to inspect and click the bookmark. Cyan outlines identify `xdm-key` / `xdm-value` elements; amber outlines identify other XDM attributes. The panel displays JSON and ancestor metadata. Press **F** or click **Freeze** to freeze/unfreeze the current details. The shortcut ignores typing fields, held-key repeats and modified browser shortcuts. Use the **←/→** and **↑/↓** buttons to move the panel to any of the four corners; their directions update with its position. Close, Escape or running the bookmark again removes the inspector.
+The GitHub Pages installer uses Amplitude Browser SDK 2.49.4 autocapture for installer activity. The demo runs the local-only inspector. The installer excludes the bookmark code and mode selector from element capture. No session replay is installed.
 
-If you already installed the bookmarklet, replace the saved bookmark with the updated version from the installer.
+| Bookmark choice | Behaviour each time you open it |
+| --- | --- |
+| Keep inspections local | Makes no analytics requests. |
+| Share usage statistics | Sends the events below to Amplitude with a fresh in-memory device identity. |
+| Share usage and link my signed-in Reece ID | Adds a country-prefixed Amplitude user ID when the signed-in checks below pass. Otherwise sends usage only. |
 
-The installer includes a local demo. The bookmarklet runs entirely within the current page, with no external libraries or network requests. Only the panel corner is saved in localStorage (`xdminspector.position.v1`), separately for each site origin, and restored when you reopen the inspector—even after a page reload. If storage is unavailable or the saved value is invalid, it opens in the top-right corner and the controls still work. It supports dynamic elements and open shadow roots; it does not inspect iframe documents or closed shadow roots. A site's security policy may prevent bookmarklet execution.
+The panel shows sharing status. **Stop sharing** ends collection for that run. It cannot retract events already sent. For future runs, replace the bookmark. Global Privacy Control disables the installer and inspector analytics. The panel position uses `xdminspector.position.v1` in localStorage per origin, independently of analytics.
 
-## Files
+The bookmark runs the pinned SDK in a sandboxed frame with autocapture and remote configuration disabled. It does not use the inspected page’s SDK, cookies, tracking queue or device identity. It sends a site category (Reece, Actrol, Metalflex or other), Reece market if applicable, inspector version and the following measurements. The SDK also supplies standard event, time, platform and device metadata. Network services receive connection information such as IP address. The SDK is configured to omit IP enrichment.
 
-- `index.html`: self-contained installer and demo
-- `xdm-inspector.js`: readable bookmarklet source
-- `xdm-inspector-bookmarklet.txt`: URL-encoded bookmarklet
+| Event | Meaning |
+| --- | --- |
+| XDM Inspector Opened | One initial DOM inventory, including pages with zero matches. |
+| XDM Element Inspected | First distinct XDM hover per run, with hasKey and hasValue flags. |
+| XDM Freeze Changed | New frozen state and keyboard or button input. |
+| XDM Panel Moved | New corner as onRight and onTop flags. |
+| XDM Inspector Closed | Latest scanned inventory, distinct inspected elements, freeze and move counts, elapsed seconds and reason. |
 
-GitHub Pages serves the root of the `main` branch. No build service or dependencies are required.
+Inventory measures matching elements, keys, values, section-position attributes and key/value attributes that fail JSON parsing. Elements can carry several attributes, so these counts overlap. The scan includes offscreen elements. No raw XDM values, page URLs, titles, search terms, names, emails, account numbers or authentication cookies are included in inspector events. Site policies, ad blockers, navigation or closing a tab can interrupt delivery. Inspection still works if the SDK cannot load.
+
+### Optional cross-device matching
+
+Use linked mode only with your own login. On HTTPS reece.com.au and reece.co.nz with or without www, the bookmark waits up to 1.5 seconds for an affirmative `rceddl.page.isLoggedIn` and positive numeric `rceddl.user.id` (3–24 digits). It prefixes AU or NZ, e.g. AU1234567. It never falls back to the active account. The next inspector action stops sharing if that identity changes or disappears. An anonymous run stays anonymous until reopened. Install linked mode on each device and use the same login in the same market to match activity.
+
+## Development
+
+GitHub Pages serves the root of main. The installer combines xdm-inspector.js and, for opt-in modes, telemetry.js in the browser. Run `node build.mjs` after editing the inspector to regenerate the offline text file. No build service is needed.
+
+For the browser test, install Playwright and Chrome, then run the following in this directory. It checks the pinned SHA-384 checksum and intercepts browser requests with synthetic fixtures. No test events are sent to Amplitude.
+
+```sh
+curl -fsSL --compressed https://cdn.amplitude.com/libs/analytics-browser-2.49.4-min.js.gz -o /tmp/xdmi-sdk.js
+XDM_SDK_FILE=/tmp/xdmi-sdk.js node --test test.mjs
+```
