@@ -1,6 +1,4 @@
 'use strict';
-const bookmark = document.querySelector('.bookmark');
-bookmark.href = 'javascript:' + encodeURIComponent('(' + inspect.toString() + ')(' + startTelemetry.toString() + ');');
 document.querySelector('#demo').onclick = () => inspect();
 document.querySelector('#add').onclick = () => {
   const card = document.createElement('div');

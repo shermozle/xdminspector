@@ -28,7 +28,7 @@ Use the inspector with your own login. On HTTPS reece.com.au and reece.co.nz wit
 
 ## Development
 
-GitHub Pages serves the root of main. The installer combines xdm-inspector.js and telemetry.js in the browser. Run `node build.mjs` after editing either script to regenerate the matching bookmark URL. No build service is needed.
+GitHub Pages serves the root of main. The installer ships a static, draggable link. Run `npm ci --ignore-scripts` once, then `npm run build` after changing xdm-inspector.js or telemetry.js. Commit the regenerated index.html and xdm-inspector-bookmarklet.txt together.
 
 For the browser test, install Playwright and Chrome, then run the following in this directory. It checks the pinned SHA-384 checksum and intercepts browser requests with synthetic fixtures. No test events are sent to Amplitude.
 

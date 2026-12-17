@@ -1,0 +1,6 @@
+{
+  "name": "xdminspector",
+  "private": true,
+  "scripts": {"build": "node build.mjs"},
+  "devDependencies": {"terser": "5.46.0"}
+}

@@ -9,6 +9,41 @@ const sdk = readFileSync(process.env.XDM_SDK_FILE);
 const sri = 'sha384-' + createHash('sha384').update(sdk).digest('base64');
 for (const file of ['installer.js','telemetry.js']) assert(readFileSync(file,'utf8').includes(sri));
 const site = 'https://shermozle.github.io/xdminspector/';
+const expected = readFileSync('xdm-inspector-bookmarklet.txt','utf8').trim();
+async function dragBookmark(page) {
+  const link = page.locator('.bookmark');
+  assert.equal(await link.evaluate(el=>el.draggable),true);
+  assert.equal(await link.getAttribute('href'),expected);
+  assert(expected.length <= 13341, 'Keep the URL within the original working bookmark length');
+  await page.evaluate(()=>{
+    const target = document.querySelector('h1');
+    // Chrome sanitises javascript: URIs dropped onto web pages. Check the
+    // original URL at dragstart and the plain-text payload at the drop target.
+    document.querySelector('.bookmark').addEventListener('dragstart',e=>{
+      window.draggedUrl = e.dataTransfer.getData('text/uri-list');
+    },{once:true});
+    target.addEventListener('dragover',e=>e.preventDefault());
+    target.addEventListener('drop',e=>{
+      e.preventDefault();
+      window.droppedBookmark = e.dataTransfer.getData('text/plain');
+    });
+  });
+  await link.dragTo(page.locator('h1'),{timeout:4000});
+  const payload = await page.evaluate(()=>window.droppedBookmark);
+  assert(await page.evaluate(()=>window.draggedUrl===window.droppedBookmark),'Drag URL and dropped text should match');
+  assert.equal(payload?.length,expected.length,'Drag should deliver the complete URL');
+  assert(payload===expected,'Drag must preserve the exact bookmark');
+  return payload;
+}
+test('Static installation link works even if the installer scripts are blocked',async t=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.route('**/*',route=>route.request().url()===site
+    ? route.fulfill({path:'index.html'}) : route.abort());
+  await page.goto(site);
+  await dragBookmark(page);
+});
 const html = '<!doctype html><title>PRIVATE</title><div xdm-key="{}" xdm-section-pos="2"><button xdm-value="PRIVATE">test element</button></div>';
 test('Installer and isolated bookmarklets with intercepted Browser SDK uploads', {timeout: 60000}, async t=>{
   const browser = await chromium.launch({channel:'chrome'});
@@ -45,8 +80,7 @@ test('Installer and isolated bookmarklets with intercepted Browser SDK uploads',
   assert.equal(await page.locator('input[type=radio],select').count(),0);
   assert.equal(await page.locator('a[href^="javascript:"]').count(),1);
   assert(await page.locator('.bookmark').isVisible());
-  const bookmark = await page.locator('.bookmark').getAttribute('href');
-  assert.equal(bookmark,readFileSync('xdm-inspector-bookmarklet.txt','utf8').trim());
+  const bookmark = await dragBookmark(page);
   await page.click('#demo');
   await page.click('#add');
   await page.evaluate(()=>window.amplitude.flush().promise);
